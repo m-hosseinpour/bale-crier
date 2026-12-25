@@ -360,7 +360,7 @@ def test_a_parenthesis_in_the_address_is_encoded_not_left_to_close_the_link():
     assert "[S](https://x.test/a_%28b%29)" in text
 
 
-def test_raw_text_carries_titles_sources_and_links_and_ends_with_a_persian_line():
+def test_raw_text_numbers_the_english_stories_like_the_digest():
     stories = [
         story("a", title="First headline", source="Outlet One", link="https://x.test/1"),
         story("b", title="Second headline", source="Outlet Two", link="https://x.test/2"),
@@ -368,16 +368,25 @@ def test_raw_text_carries_titles_sources_and_links_and_ends_with_a_persian_line(
 
     text = raw_text(stories, "HTTP 500")
 
-    # One line per story, its headline and source carrying the address.
-    assert "[First headline — Outlet One](https://x.test/1)" in text
-    assert "[Second headline — Outlet Two](https://x.test/2)" in text
-    assert "Second headline" in text
-    assert "https://x.test/2" in text
+    assert text.startswith(HEADER)
+    assert "۱. First headline\nمنبع: [Outlet One](https://x.test/1)" in text
+    assert "۲. Second headline\nمنبع: [Outlet Two](https://x.test/2)" in text
+    assert "منبع: [Outlet One](https://x.test/1)\n\n۲. Second headline" in text
+    assert "\n\n\n" not in text
+    assert "[First headline — Outlet One]" not in text
     last = text.rstrip().splitlines()[-1]
     assert "HTTP 500" in last
     assert has_persian(last)
     assert has_persian(text)
     assert "\u200c" in text
+
+
+def test_raw_text_keeps_the_link_when_the_source_is_empty():
+    text = raw_text([story("a", title="Headline", source="", link="https://x.test/1")], "")
+
+    assert "۱. Headline" in text
+    assert "منبع:" not in text
+    assert "[لینک خبر](https://x.test/1)" in text
 
 
 def test_feed_failure_text_names_the_code_and_never_claims_there_was_no_news():

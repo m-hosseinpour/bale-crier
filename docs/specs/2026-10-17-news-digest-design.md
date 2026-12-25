@@ -164,8 +164,9 @@ with no source keeps the address and takes the label «لینک خبر». A `]` 
 parenthesis in the address would both end the link early, so the label loses its brackets and the
 address has them percent-encoded — the same address a browser opens. The rule lives in
 `bale.py` as `markdown_link`. Only the digest builds Markdown links: the changedetection watcher
-sends its pages' addresses as plain text (owner's request, 2026-11-05). The English fallback folds
-each headline and its source into the link label the same way, one line per story.
+sends its pages' addresses as plain text (owner's request, 2026-11-05). The English fallback keeps
+the same header, Persian numbering, source line and blank-line spacing as the digest, with the
+headline standing in for the missing Persian sentence and the failure line after the stories.
 
 Nothing about the character budget changes: the address is still in the text the API counts, so a
 link's markup only ever makes a group close a little sooner.

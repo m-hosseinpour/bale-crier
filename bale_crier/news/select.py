@@ -243,19 +243,24 @@ def parse_answer(
     return chosen[:max_items]
 
 
+def _story_block(number: int, line: str, story: Story) -> str:
+    """One numbered story, with its link on a source line of its own."""
+    block = [f"{digits(number)}. {line}"]
+    # The link is always shown, and it is the owner's only way to reach the story;
+    # it rides on the source name rather than filling the line with the address.
+    if story.source:
+        link = markdown_link(story.source, story.link, fallback=LINK_FALLBACK)
+        block.append(f"منبع: {link}")
+    else:
+        block.append(markdown_link("", story.link, fallback=LINK_FALLBACK))
+    return "\n".join(block)
+
+
 def digest_text(chosen: Sequence[Chosen]) -> str:
     """The header, then each chosen story numbered with Persian digits."""
     blocks = [HEADER]
     for index, item in enumerate(chosen, start=1):
-        block = [f"{digits(index)}. {item.line}"]
-        # The link is always shown, and it is the owner's only way to reach the story;
-        # it rides on the source name rather than filling the line with the address.
-        if item.story.source:
-            link = markdown_link(item.story.source, item.story.link, fallback=LINK_FALLBACK)
-            block.append(f"منبع: {link}")
-        else:
-            block.append(markdown_link("", item.story.link, fallback=LINK_FALLBACK))
-        blocks.append("\n".join(block))
+        blocks.append(_story_block(index, item.line, item.story))
     return "\n\n".join(blocks)
 
 
@@ -266,21 +271,18 @@ def reword_failed_line(error: str) -> str:
 
 
 def raw_text(stories: Sequence[Story], error: str) -> str:
-    """The English headlines, then one Persian line naming the reword's failure.
+    """The English headlines laid out like the digest, then one Persian failure line.
 
     It adds no cap of its own: the caller slices the survivors, because the cap is
     a setting's business and this only renders what it is given.
     """
-    lines: list[str] = []
-    for story in stories:
-        # One line per story, and the headline itself carries the address: the
-        # fallback exists to show the English text, not to spell out a URL.
-        label = f"{story.title} — {story.source}" if story.source else story.title
-        lines.append(markdown_link(label, story.link, fallback=LINK_FALLBACK))
-    if lines:
-        lines.append("")
-    lines.append(reword_failed_line(error))
-    return "\n".join(lines)
+    blocks: list[str] = []
+    if stories:
+        blocks.append(HEADER)
+        for index, story in enumerate(stories, start=1):
+            blocks.append(_story_block(index, story.title, story))
+    blocks.append(reword_failed_line(error))
+    return "\n\n".join(blocks)
 
 
 def feed_failure_text(error: str) -> str:

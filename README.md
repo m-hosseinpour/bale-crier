@@ -251,11 +251,11 @@ short Persian line names the short error code and says plainly that this was a f
 quiet day — "I cannot tell" stays "I cannot tell", and a quiet run is silent. A model call that
 fails, or an answer that does not parse, is tried three times with a one-second pause between
 attempts so a transient failure does not turn the digest into English; if every attempt fails, the
-raw English headlines of the newest `CRIER_NEWS_MAX_ITEMS` survivors go out with their sources and
-links, in the same groups, each message carrying the Persian line that names the failure and the
-code. The bulletin also carries that line as a warning in the run log, so the dashboard's pulse
-shows the degraded run as a yellow «متن جایگزین» row instead of a healthy green one. A feed
-that was read with nothing left sends nothing: a day without news is not a failure.
+raw English headlines of the newest `CRIER_NEWS_MAX_ITEMS` survivors go out in the same header,
+Persian numbering, source link lines, blank-line spacing and groups as the digest, with the failure
+line naming the error code. The bulletin also carries that line as a warning in the run log, so the
+dashboard's pulse shows the degraded run as a yellow «متن جایگزین» row instead of a healthy green
+one. A feed that was read with nothing left sends nothing: a day without news is not a failure.
 
 The digest owns a timer of its own, `bale-crier-news.timer`, three times a day at 09:07, 15:07 and
 21:07, so the note run leaves it out and the two cannot race over one seen set. `--only news` runs
