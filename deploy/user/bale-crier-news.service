@@ -17,17 +17,18 @@
 ; (and this timer with it) is torn down when the last session ends.
 ;
 ; TimeoutStartSec is raised well above systemd's 90-second default: a digest can wait out a feed
-; fetch (tried twice), a model call and up to two Bale sends in turn. With the default
-; CRIER_OPEN_AI_TIMEOUT of 600 seconds and four 30-second HTTP allowances that sum is about
-; 720 seconds, so 900 leaves room for process start-up. A run killed mid-wait would send nothing
-; and leave no history line to say why, so keep this above their sum.
+; fetch (tried twice), three model attempts (one plus two retries) and up to two Bale sends in turn.
+; With the default CRIER_OPEN_AI_TIMEOUT of 600 seconds, three attempts sum to about 1800 seconds;
+; four 30-second HTTP allowances and the short pauses add about 125, so 2100 leaves room for
+; process start-up. A run killed mid-wait would send nothing and leave no history line to say why,
+; so keep this above 3 * CRIER_OPEN_AI_TIMEOUT plus the HTTP allowances if you raise them.
 
 [Unit]
 Description=send the AI-news digest once
 
 [Service]
 Type=oneshot
-TimeoutStartSec=900
+TimeoutStartSec=2100
 WorkingDirectory=/home/mahdi/workspace/bale-crier/
 ExecStart=/home/mahdi/workspace/bale-crier/.venv/bin/python -m bale_crier --only news
 Environment=PYTHONUNBUFFERED=1

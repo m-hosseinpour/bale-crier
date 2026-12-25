@@ -10,8 +10,14 @@ from bale_crier.llm import LlmRead
 from bale_crier.memory import WatcherMemory
 from bale_crier.models import Story
 from bale_crier.news.feed import FeedRead
-from bale_crier.news.producer import NewsProducer
-from bale_crier.news.select import CANDIDATE_LIMIT, Chosen, digest_text, feed_failure_text
+from bale_crier.news.producer import LLM_ATTEMPTS, NewsProducer
+from bale_crier.news.select import (
+    CANDIDATE_LIMIT,
+    Chosen,
+    digest_text,
+    feed_failure_text,
+    reword_failed_line,
+)
 
 NOW = datetime(2026, 10, 17, 8, 30, tzinfo=timezone.utc)
 
@@ -23,6 +29,8 @@ def isolated_env(monkeypatch, tmp_path):
     for name in list(os.environ):
         if name.startswith("CRIER_"):
             monkeypatch.delenv(name)
+    # Retry pauses are real in production; tests must not spend them.
+    monkeypatch.setattr("bale_crier.news.producer.time.sleep", lambda seconds: None)
 
 
 def settings(**overrides) -> Settings:
@@ -232,6 +240,65 @@ def test_a_failed_model_call_gives_the_raw_headlines(tmp_path):
     assert "HTTP 500" in text
     assert has_persian(text)
     assert "\u200c" in text
+    assert bulletins[0].warning == reword_failed_line("HTTP 500")
+
+
+def test_a_transient_model_failure_is_retried_before_the_fallback(tmp_path):
+    read, _ = stub_read([story("g1", title="A headline")])
+    calls = []
+    answers = [LlmRead(text=None, error="HTTP 503"), LlmRead(text="1|متن یک", error="")]
+
+    def complete(messages, **kwargs):
+        calls.append(messages)
+        return answers[len(calls) - 1]
+
+    bulletins = NewsProducer(settings(), memory(tmp_path), read=read, complete=complete).produce(NOW)
+
+    assert len(calls) == 2
+    assert len(bulletins) == 1
+    assert "متن یک" in bulletins[0].text
+    assert bulletins[0].warning is None
+
+
+def test_an_unparsable_answer_is_retried_then_a_good_answer_wins(tmp_path):
+    read, _ = stub_read([story("g1", title="A headline")])
+    calls = []
+    answers = [
+        LlmRead(text="no pipe", error=""),
+        LlmRead(text="1|متن یک", error=""),
+    ]
+
+    def complete(messages, **kwargs):
+        calls.append(messages)
+        return answers[len(calls) - 1]
+
+    bulletins = NewsProducer(settings(), memory(tmp_path), read=read, complete=complete).produce(NOW)
+
+    assert len(calls) == 2
+    assert "متن یک" in bulletins[0].text
+    assert bulletins[0].warning is None
+
+
+def test_the_fallback_runs_only_after_all_model_attempts_fail(tmp_path):
+    read, _ = stub_read([story("g1", title="A headline")])
+    calls = []
+
+    def complete(messages, **kwargs):
+        calls.append(messages)
+        return LlmRead(text=None, error="HTTP 500")
+
+    bulletins = NewsProducer(settings(), memory(tmp_path), read=read, complete=complete).produce(NOW)
+
+    assert len(calls) == LLM_ATTEMPTS
+    assert bulletins[0].warning == reword_failed_line("HTTP 500")
+
+
+def test_a_quiet_answer_is_not_retried(tmp_path):
+    read, _ = stub_read([story("g1", title="A device update")])
+    complete, calls = stub_llm(text="0|")
+
+    assert NewsProducer(settings(), memory(tmp_path), read=read, complete=complete).produce(NOW) == []
+    assert len(calls) == 1
 
 
 def test_an_unparsable_answer_gives_the_raw_headlines_with_its_code(tmp_path):
@@ -244,6 +311,7 @@ def test_an_unparsable_answer_gives_the_raw_headlines_with_its_code(tmp_path):
     assert len(bulletins) == 1
     assert "A headline" in bulletins[0].text
     assert "unparsable answer" in bulletins[0].text
+    assert bulletins[0].warning == reword_failed_line("unparsable answer")
     assert mem.get("news") == {"seen": ["g1"]}
 
 

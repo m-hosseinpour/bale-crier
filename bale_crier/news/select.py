@@ -259,6 +259,12 @@ def digest_text(chosen: Sequence[Chosen]) -> str:
     return "\n\n".join(blocks)
 
 
+def reword_failed_line(error: str) -> str:
+    """The Persian line naming the model failure, with its short error code."""
+    code = f" ({error})" if error else ""
+    return f"{REWORD_FAILED}{code}."
+
+
 def raw_text(stories: Sequence[Story], error: str) -> str:
     """The English headlines, then one Persian line naming the reword's failure.
 
@@ -273,8 +279,7 @@ def raw_text(stories: Sequence[Story], error: str) -> str:
         lines.append(markdown_link(label, story.link, fallback=LINK_FALLBACK))
     if lines:
         lines.append("")
-    code = f" ({error})" if error else ""
-    lines.append(f"{REWORD_FAILED}{code}.")
+    lines.append(reword_failed_line(error))
     return "\n".join(lines)
 
 

@@ -52,14 +52,16 @@ costs a repeat next run rather than the change it was carrying.
 Every completed run also appends one line to the **run log** (`CRIER_RUNS_PATH`, default
 `data/runs.jsonl`; capped at `CRIER_RUNS_MAX_LINES`, default 1000). That line says when the run
 happened (`ts`), what `--only` asked for (`only`, `null` for the ordinary note run), which producers
-were actually built (`producers`), how many messages went and failed (`sent`, `failed`), and the
-sender's reasons (`errors`). It is written even when the run sent nothing and even when no producer
-could be built, so a missing line means the run never finished — not that it had nothing to say. A
+were actually built (`producers`), how many messages went and failed (`sent`, `failed`), the
+sender's reasons (`errors`), and one Persian notice per degraded bulletin (`warnings`) — a bulletin
+that landed in English because the model failed is not a failed send, but it is still visible. It is
+written even when the run sent nothing and even when no producer could be built, so a missing line
+means the run never finished — not that it had nothing to say. A
 run that raises writes no line. The run log is deliberately separate from the history: the history
 is what the owner read, the run log is what the process did, and neither is derived from the other.
 
 ```json
-{"ts":"2026-11-10T02:05:12.123456Z","only":["disk"],"producers":["disk"],"sent":0,"failed":0,"errors":[]}
+{"ts":"2026-11-10T02:05:12.123456Z","only":["disk"],"producers":["disk"],"sent":0,"failed":0,"errors":[],"warnings":[]}
 ```
 
 `CRIER_SMOKE=1` replaces the producers with the smoke producer, which sends one fixed test bulletin.
@@ -246,10 +248,13 @@ crosses the limit ships uncut, because cutting it would break the link.
 Two failures speak, and a quiet day does not. A feed read that fails is retried once after three
 seconds, because Google News throttles or drops the connection now and then; if both reads fail, one
 short Persian line names the short error code and says plainly that this was a failed read, not a
-quiet day — "I cannot tell" stays "I cannot tell", and a quiet run is silent. A model that fails, or
-an answer that does not parse, sends the raw English headlines of the newest `CRIER_NEWS_MAX_ITEMS`
-survivors with their sources and links, in the same groups, each message carrying the Persian line
-that names the failure and the call's code. A feed
+quiet day — "I cannot tell" stays "I cannot tell", and a quiet run is silent. A model call that
+fails, or an answer that does not parse, is tried three times with a one-second pause between
+attempts so a transient failure does not turn the digest into English; if every attempt fails, the
+raw English headlines of the newest `CRIER_NEWS_MAX_ITEMS` survivors go out with their sources and
+links, in the same groups, each message carrying the Persian line that names the failure and the
+code. The bulletin also carries that line as a warning in the run log, so the dashboard's pulse
+shows the degraded run as a yellow «متن جایگزین» row instead of a healthy green one. A feed
 that was read with nothing left sends nothing: a day without news is not a failure.
 
 The digest owns a timer of its own, `bale-crier-news.timer`, three times a day at 09:07, 15:07 and
@@ -311,10 +316,12 @@ The run reads `.env` from the unit's `WorkingDirectory`, so the token, the chat 
 the digest and, when `CRIER_NOTE_REWORD` is on, the note rewording; a missing one leaves the digest
 off and only costs the note its rewording. `WorkingDirectory` also fixes where the relative
 `lists_dir`, `history_path` and `watchers_state_path` point. The two units that can call the
-model — `bale-crier.service` (only with `CRIER_NOTE_REWORD`) and `bale-crier-news.service` — set
-`TimeoutStartSec=900`, above systemd's 90-second default, so a run is not killed while it waits out
-a feed fetch, a model call and a send in turn. Keep it above `CRIER_OPEN_AI_TIMEOUT` plus the
-`CRIER_HTTP_TIMEOUT` allowances if you raise them.
+model — `bale-crier.service` (only with `CRIER_NOTE_REWORD`) and `bale-crier-news.service` — set a
+timeout above systemd's 90-second default so a run is not killed while it waits out a feed fetch,
+a model call and a send in turn. The news unit uses `TimeoutStartSec=2100` because the digest tries
+the model up to three times: with the default `CRIER_OPEN_AI_TIMEOUT` of 600 seconds that is about
+1800 seconds, leaving room for the four 30-second HTTP allowances and the short retry pauses. Keep
+it above `3 * CRIER_OPEN_AI_TIMEOUT` plus those allowances if you raise them.
 
 The times are literal `OnCalendar` lines in the unit files — 07:07 in `bale-crier.timer` (once a
 day, one note per run, seven minutes after the other project's 07:00 news run); `hourly` with a

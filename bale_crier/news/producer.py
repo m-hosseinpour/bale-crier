@@ -8,6 +8,7 @@ The seen set is this producer's own memory, keyed by guid, so it is the producer
 that reads and writes it — and the run loop that saves it, after the sends.
 """
 
+import time
 from datetime import datetime
 
 from ..config import Settings
@@ -26,9 +27,15 @@ from .select import (
     newest_first,
     parse_answer,
     raw_text,
+    reword_failed_line,
     remember,
     seen_guids,
 )
+
+# A transient provider failure or one bad answer must not turn the whole digest
+# into English on the first try. After these attempts the fallback goes out.
+LLM_ATTEMPTS = 3
+RETRY_DELAY = 1
 
 
 class NewsProducer:
@@ -76,17 +83,26 @@ class NewsProducer:
 
         candidates = newest_first(survivors)[:CANDIDATE_LIMIT]
         max_items = self._settings.news_max_items
-        llm_read = self._complete(
-            build_messages(candidates, max_items=max_items),
-            key=self._settings.open_ai_api_key or "",
-            model=self._settings.open_ai_model,
-            base_url=self._settings.open_ai_base_url,
-            timeout=self._settings.open_ai_timeout,
-        )
-
+        messages = build_messages(candidates, max_items=max_items)
         chosen = None
-        if llm_read.text is not None:
-            chosen = parse_answer(llm_read.text, candidates, max_items=max_items)
+        error = ""
+        for attempt in range(LLM_ATTEMPTS):
+            llm_read = self._complete(
+                messages,
+                key=self._settings.open_ai_api_key or "",
+                model=self._settings.open_ai_model,
+                base_url=self._settings.open_ai_base_url,
+                timeout=self._settings.open_ai_timeout,
+            )
+            if llm_read.text is None:
+                error = llm_read.error
+            else:
+                chosen = parse_answer(llm_read.text, candidates, max_items=max_items)
+                if chosen is not None:
+                    break
+                error = "unparsable answer"
+            if attempt + 1 < LLM_ATTEMPTS:
+                time.sleep(RETRY_DELAY)
 
         if chosen is not None and not chosen:
             # The model read the candidates and found none of them worth sending.
@@ -96,6 +112,7 @@ class NewsProducer:
             return []
 
         batch = self._settings.news_batch_size
+        warning = None
         if chosen is not None:
             carried = [item.story for item in chosen]
             texts = grouped(chosen, batch_size=batch, render=digest_text)
@@ -104,11 +121,11 @@ class NewsProducer:
             # survivors go out as they came, capped here because the cap is the
             # settings' business and `raw_text` renders only what it is given.
             carried = candidates[:max_items]
-            error = llm_read.error if llm_read.text is None else "unparsable answer"
             texts = grouped(carried, batch_size=batch, render=lambda part: raw_text(part, error))
+            warning = reword_failed_line(error)
 
         # Every story the digest carried is marked seen, whichever group carried it:
         # the memory is a fact about the digest. `run_once` still saves it only when
         # every send landed, so a group that failed repeats the whole digest.
         self._memory.set(self.name, {"seen": remember(seen, [story.guid for story in carried])})
-        return [Bulletin(kind=self.name, text=text) for text in texts]
+        return [Bulletin(kind=self.name, text=text, warning=warning) for text in texts]

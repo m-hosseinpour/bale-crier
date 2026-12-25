@@ -201,7 +201,7 @@ that every string reaching the owner is Persian.
 | what happened | what goes to Bale |
 | --- | --- |
 | the feed could not be read (two attempts) | one short Persian bulletin saying so, naming the short error code, and stating that this was a failed read and not a quiet day |
-| the model failed, or its answer did not parse | the raw headlines of the newest `CRIER_NEWS_MAX_ITEMS` survivors, in English, each with its source and link, split into the same groups, each message ending with one Persian line saying the rewording did not happen and the call's short error code |
+| the model failed, or its answer did not parse after three attempts (one-second pauses) | the raw headlines of the newest `CRIER_NEWS_MAX_ITEMS` survivors, in English, each with its source and link, split into the same groups, each message ending with one Persian line saying the rewording did not happen and the call's short error code; the bulletin records that line as a run-log warning |
 | the model found nothing worth sending (`0|`) | nothing |
 | the feed was read but no story survived | nothing |
 
@@ -251,7 +251,9 @@ and the CLI says so in Persian. A *failing* call is the raw-headline case above;
 not, so the digest does not quietly start arriving in English every day.
 
 A model call is allowed `CRIER_OPEN_AI_TIMEOUT` (default 600 seconds, ten minutes, raised from 120
-on 2026-11-27) rather than the project's 30-second `http_timeout`. Measured on 2026-10-17, this
+on 2026-11-27) rather than the project's 30-second `http_timeout`. The digest tries a failed call,
+or an unparsable answer, three times with a one-second pause between attempts before falling back;
+the news unit's `TimeoutStartSec` is sized for three attempts. Measured on 2026-10-17, this
 model took **30 to 50 seconds** to answer the digest prompt — with five candidates as well as with
 fifty-four, so the latency was the model's own, not the prompt's size. A slow router route can now
 take minutes, so the allowance is ten minutes; at the HTTP timeout every call would be cut off and

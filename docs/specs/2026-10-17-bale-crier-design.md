@@ -132,14 +132,15 @@ tests/
 - `Watch` — `uuid`, `title`, `url`, `last_changed` (epoch seconds; 0 when the watch
   has never changed).
 - `Bulletin` — `kind` (`smoke` | `alert` | `note` | `news` | `watch`), `text`,
-  `note_id` optional, `list_name` optional (which list a note came from).
-- `RunReport` — `sent`, `failed`, `producers`, and `errors` (one reason per failed
-  send, in the order they failed).
+  `note_id` optional, `list_name` optional (which list a note came from), `warning`
+  optional (a Persian notice for a degraded bulletin that still landed).
+- `RunReport` — `sent`, `failed`, `producers`, `errors` (one reason per failed send, in
+  the order they failed), and `warnings` (one Persian notice per degraded bulletin).
 - `RunRecord` — `ts`, `only` (the `--only` names, or `None` for the ordinary note
-  run), `producers` actually built and run, `sent`, `failed`, and `errors` (the
-  sender's reasons, exactly `RunReport.errors`). One append-only line per completed
-  run in `data/runs.jsonl`, written even when the run sent nothing, so a missing
-  line means the run never finished.
+  run), `producers` actually built and run, `sent`, `failed`, `errors` (the sender's
+  reasons, exactly `RunReport.errors`), and `warnings` (exactly `RunReport.warnings`).
+  One append-only line per completed run in `data/runs.jsonl`, written even when the
+  run sent nothing, so a missing line means the run never finished.
 - history line — `{ts, kind, list_name, note_id, text, ok, error}`. `error` is the sender's own
   reason when the send failed, and is absent from lines written before 2026-10-29: a refused
   bulletin used to be a bare `ok: false`, which is why the five lost digests of that week had to be

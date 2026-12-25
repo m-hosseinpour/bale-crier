@@ -55,12 +55,16 @@ class Bulletin(BaseModel):
     """One message that goes to Bale.
 
     Kinds so far: ``smoke``, ``alert``, ``note``, ``news``, ``watch``.
+
+    ``warning`` is a Persian notice for a degraded bulletin that still went out —
+    today the English fallback when the news model failed. It is not a send failure.
     """
 
     kind: str
     text: str
     note_id: str | None = None
     list_name: str | None = None
+    warning: str | None = None
 
 
 class HistoryRecord(BaseModel):
@@ -84,13 +88,15 @@ class RunReport(BaseModel):
     """What one run did, for the summary line and the exit code.
 
     ``errors`` holds one reason per failed send, in the order they failed, so the
-    journal can say why as well as how many.
+    journal can say why as well as how many. ``warnings`` holds one Persian notice
+    per degraded bulletin; those sent fine and do not make the exit code non-zero.
     """
 
     sent: int
     failed: int
     producers: list[str]
     errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class RunRecord(BaseModel):
@@ -107,3 +113,4 @@ class RunRecord(BaseModel):
     sent: int = 0
     failed: int = 0
     errors: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)

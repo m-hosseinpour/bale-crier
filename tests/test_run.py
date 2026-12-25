@@ -10,8 +10,9 @@ from bale_crier.cli import main
 from bale_crier.config import Settings
 from bale_crier.history import read_all
 from bale_crier.memory import WatcherMemory
-from bale_crier.models import SendResult
+from bale_crier.models import RunReport, SendResult
 from bale_crier.run import NO_REASON, build_producers, run_once
+from bale_crier.runs import read_all as read_runs
 
 NOW = datetime(2026, 10, 17, 8, 30, tzinfo=timezone.utc)
 GIB = 1024**3
@@ -349,6 +350,57 @@ def test_a_news_run_sends_one_digest_and_records_what_went(tmp_path, monkeypatch
     assert records[0].note_id is None
     assert records[0].list_name is None
     assert records[0].text == calls[0]["text"]
+
+
+def test_a_failed_model_digest_sends_english_and_records_a_warning(tmp_path, monkeypatch):
+    stub_feed(monkeypatch)
+    monkeypatch.setattr("bale_crier.news.producer.time.sleep", lambda seconds: None)
+
+    class FailingResponse:
+        status_code = 500
+
+        def json(self):
+            return {}
+
+    monkeypatch.setattr(requests, "post", lambda *a, **kw: FailingResponse())
+    send, calls = stub_sender(SendResult(ok=True))
+
+    report = run_once(settings(open_ai_api_key="key"), now=NOW, send=send, only=["news"])
+
+    # The English fallback still lands, so it is not a failed send; the warning is
+    # how the run log says the digest arrived degraded.
+    assert report.sent == 1
+    assert report.failed == 0
+    assert len(report.warnings) == 1
+    assert "HTTP 500" in report.warnings[0]
+    assert "Alpha release arrives" in calls[0]["text"]
+    assert "https://news.google.com/rss/articles/alpha" in calls[0]["text"]
+    records = read_all(path=tmp_path / "data" / "history.jsonl")
+    assert records[0].ok is True
+    runs = read_runs(path=tmp_path / "data" / "runs.jsonl")
+    assert runs[0].warnings == report.warnings
+
+
+def test_main_prints_a_degraded_warning_and_still_exits_zero(monkeypatch, tmp_path, capsys):
+    monkeypatch.setenv("CRIER_BALE_BOT_TOKEN", "token")
+    monkeypatch.setenv("CRIER_BALE_CHAT_ID", "7")
+    monkeypatch.setenv("CRIER_OPEN_AI_API_KEY", "key")
+    warning = "این بار متن تازه نوشته نشد؛ تیتر به انگلیسی می\u200cآید (HTTP 500)."
+    monkeypatch.setattr(
+        "bale_crier.cli.run_once",
+        lambda *a, **kw: RunReport(
+            sent=1,
+            failed=0,
+            producers=["news"],
+            errors=[],
+            warnings=[warning],
+        ),
+    )
+
+    code = main(["--only", "news"])
+
+    assert code == 0
+    assert warning in capsys.readouterr().err
 
 
 def news_feed_xml(count: int) -> bytes:

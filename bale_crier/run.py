@@ -81,12 +81,15 @@ def run_once(
     sent = 0
     failed = 0
     errors: list[str] = []
+    warnings: list[str] = []
     for producer in producers:
         # Per producer, because one that also writes back — today only the
         # changedetection watcher, which clears the pages' unread dots — must learn
         # whether *its* bulletin landed, not how the run as a whole went.
         landed = True
         for bulletin in producer.produce(now):
+            if bulletin.warning and bulletin.warning not in warnings:
+                warnings.append(bulletin.warning)
             result = send(
                 bulletin.text,
                 token=settings.bale_bot_token,
@@ -138,6 +141,7 @@ def run_once(
             sent=sent,
             failed=failed,
             errors=list(errors),
+            warnings=list(warnings),
         ),
         path=settings.runs_path,
         max_lines=settings.runs_max_lines,
@@ -148,4 +152,5 @@ def run_once(
         failed=failed,
         producers=producer_names,
         errors=errors,
+        warnings=warnings,
     )

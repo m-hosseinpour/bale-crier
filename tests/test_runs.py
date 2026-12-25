@@ -42,6 +42,7 @@ def record(**overrides) -> RunRecord:
         "sent": 1,
         "failed": 0,
         "errors": [],
+        "warnings": [],
     }
     fields.update(overrides)
     return RunRecord(**fields)
@@ -82,8 +83,9 @@ def test_the_line_has_exactly_the_agreed_shape(tmp_path):
     append(record(), path=path, max_lines=1000)
 
     line = json.loads(path.read_text(encoding="utf-8").splitlines()[0])
-    assert set(line) == {"ts", "only", "producers", "sent", "failed", "errors"}
+    assert set(line) == {"ts", "only", "producers", "sent", "failed", "errors", "warnings"}
     assert line["ts"] == "2026-11-10T02:05:12.123456Z"
+    assert line["warnings"] == []
 
 
 def test_read_all_on_a_missing_path_is_empty(tmp_path):
